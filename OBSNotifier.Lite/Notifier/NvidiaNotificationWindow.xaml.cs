@@ -7,8 +7,8 @@ namespace OBSNotifier.Lite
 {
     public partial class NvidiaNotificationWindow : Window
     {
-        const double default_window_width = 300;
-        const double default_window_height = 90;
+        const double default_window_width = 380;
+        const double default_window_height = 120;
 
         NvidiaCustomAnimationConfig currentParams;
 
@@ -157,7 +157,7 @@ namespace OBSNotifier.Lite
 
             l_title.Text = payload.Title;
 
-            var thumbnail = ThumbnailLoader.LoadThumbnail(payload.FilePath, 64);
+            var thumbnail = ThumbnailLoader.LoadThumbnail(payload.FilePath, 256);
             if (thumbnail != null)
                 i_icon.Source = thumbnail;
             else

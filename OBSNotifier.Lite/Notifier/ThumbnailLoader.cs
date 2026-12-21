@@ -57,7 +57,7 @@ namespace OBSNotifier.Lite
             try
             {
                 string filter = string.Format(
-                    "scale={0}:{0}:force_original_aspect_ratio=increase,crop={0}:{0}",
+                    "scale={0}:{0}:force_original_aspect_ratio=decrease",
                     size);
                 string args = string.Format(
                     "-loglevel error -nostdin {0} -i \"{1}\" -frames:v 1 -vf \"{2}\" -f image2pipe -vcodec png -",
@@ -160,7 +160,7 @@ namespace OBSNotifier.Lite
             {
                 SHCreateItemFromParsingName(path, IntPtr.Zero, IID_IShellItemImageFactory, out factory);
                 var nativeSize = new NativeSize { cx = size, cy = size };
-                var flags = SIIGBF.SIIGBF_THUMBNAILONLY | SIIGBF.SIIGBF_CROPTOSQUARE;
+                var flags = SIIGBF.SIIGBF_THUMBNAILONLY;
                 if (factory.GetImage(nativeSize, flags, out hBitmap) != 0 || hBitmap == IntPtr.Zero)
                     return null;
 

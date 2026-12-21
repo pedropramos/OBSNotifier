@@ -57,14 +57,14 @@
         </ResourceDictionary>
     </Window.Resources>
 
-    <Grid x:Name="g_back" Background="#76b900" Height="90" Width="300">
-        <Grid x:Name="g_front" Margin="6,0,0,0" Background="Black" Height="90" Width="294">
-            <Border x:Name="b_thumb" Width="64" Height="64" HorizontalAlignment="Left" Margin="8,0,0,0" Background="#1A1A1A">
-                <Image x:Name="i_icon" Stretch="UniformToFill" ClipToBounds="True" Source="/obs.png"/>
+    <Grid x:Name="g_back" Background="#76b900" Height="120" Width="380">
+        <Grid x:Name="g_front" Margin="6,0,0,0" Background="Black" Height="120" Width="374">
+            <Border x:Name="b_thumb" Width="112" Height="88" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="14,0,0,0" Background="#1A1A1A">
+                <Image x:Name="i_icon" Stretch="Uniform" ClipToBounds="True" Source="/obs.png"/>
             </Border>
-            <StackPanel Margin="86,0,12,0" x:Name="sp_text" VerticalAlignment="Center">
+            <StackPanel Margin="142,0,16,0" x:Name="sp_text" VerticalAlignment="Center">
                 <Viewbox StretchDirection="DownOnly">
-                    <TextBlock x:Name="l_title" Text="Something happened" Foreground="#e4e4e4" FontSize="20" FontWeight="Normal" HorizontalAlignment="Left" VerticalAlignment="Stretch" TextWrapping="NoWrap" TextAlignment="Left"/>
+                    <TextBlock x:Name="l_title" Text="Something happened" Foreground="#e4e4e4" FontSize="22" FontWeight="Normal" HorizontalAlignment="Left" VerticalAlignment="Stretch" TextWrapping="NoWrap" TextAlignment="Left"/>
                 </Viewbox>
             </StackPanel>
         </Grid>
