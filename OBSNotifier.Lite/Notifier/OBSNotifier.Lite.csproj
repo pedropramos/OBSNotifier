@@ -54,30 +54,11 @@
     </Compile>
     <Compile Include="NvidiaCustomAnimationConfig.cs" />
     <Compile Include="DeferredAction.cs" />
-    <Compile Include="Utils.cs" />
+    <Compile Include="ThumbnailLoader.cs" />
     <Compile Include="UtilsWinApi.cs" />
-    <Compile Include="UserControls\Converters.cs" />
-    <Compile Include="UserControls\OpenFileActions.xaml.cs">
-      <DependentUpon>OpenFileActions.xaml</DependentUpon>
-    </Compile>
-    <Compile Include="UserControls\OpenFileOverlayActions.xaml.cs">
-      <DependentUpon>OpenFileOverlayActions.xaml</DependentUpon>
-    </Compile>
   </ItemGroup>
   <ItemGroup>
-    <Page Include="Resources.xaml">
-      <SubType>Designer</SubType>
-      <Generator>MSBuild:Compile</Generator>
-    </Page>
     <Page Include="NvidiaNotificationWindow.xaml">
-      <SubType>Designer</SubType>
-      <Generator>MSBuild:Compile</Generator>
-    </Page>
-    <Page Include="UserControls\OpenFileActions.xaml">
-      <SubType>Designer</SubType>
-      <Generator>MSBuild:Compile</Generator>
-    </Page>
-    <Page Include="UserControls\OpenFileOverlayActions.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>

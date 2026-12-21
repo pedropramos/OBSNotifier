@@ -3,7 +3,6 @@ using System.IO;
 using System.IO.Pipes;
 using System.Threading;
 using System.Windows;
-using OBSNotifier.Lite.UserControls;
 
 namespace OBSNotifier.Lite
 {
@@ -88,9 +87,6 @@ namespace OBSNotifier.Lite
             {
                 ShutdownMode = ShutdownMode.OnMainWindowClose,
             };
-            app.Resources["BrushToColorConverter"] = new BrushToColorConverter();
-            app.Resources["InverseAlignmentConverter"] = new InverseAlignmentConverter();
-
             var window = new NvidiaNotificationWindow();
             app.MainWindow = window;
 

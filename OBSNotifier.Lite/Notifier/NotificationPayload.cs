@@ -59,7 +59,7 @@ namespace OBSNotifier.Lite
 
             if (string.IsNullOrWhiteSpace(title))
             {
-                title = kind == NotificationKind.ReplaySaved ? "Replay Saved" : "Screenshot saved";
+                title = kind == NotificationKind.ReplaySaved ? "Replay saved" : "Screenshot saved";
             }
 
             return new NotificationPayload(kind, title, path);

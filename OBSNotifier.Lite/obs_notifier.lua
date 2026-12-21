@@ -155,7 +155,7 @@ local function handle_replay_saved()
 	obs.timer_remove(handle_replay_saved)
 
 	local path = obs.obs_frontend_get_last_replay()
-	show_notification("ReplaySaved", "Replay Saved", path)
+	show_notification("ReplaySaved", "Replay saved", path)
 end
 
 local function handle_screenshot_taken()
