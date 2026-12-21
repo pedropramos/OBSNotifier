@@ -24,6 +24,7 @@ With GNU make on Windows or WSL (Developer Command Prompt / Git Bash / WSL with 
 make            # build OBSNotifier.Lite.exe (Release)
 make app        # restore NuGet packages and build the full solution
 make dist       # stage exe + lua script into dist/OBSNotifier.Lite/
+make install    # copy exe + lua script to C:/bin/playnite-obs
 make clean
 ```
 

@@ -11,6 +11,7 @@
 #   make CONFIG=Debug notifier
 #   make clean
 #   make dist            # copy exe + lua script into dist/OBSNotifier.Lite/
+#   make install         # copy exe + lua script to C:\bin\playnite-obs
 #
 # Requirements on Windows: MSBuild (VS 2022 or Build Tools) and the
 # .NET Framework 4.7.2 targeting pack.
@@ -25,6 +26,12 @@ NOTIFIER_EXE  := OBSNotifier.Lite/Notifier/bin/$(CONFIG)/OBSNotifier.Lite.exe
 DIST_DIR      := dist/OBSNotifier.Lite
 
 IS_WSL := $(shell uname -r 2>/dev/null | grep -qi microsoft && echo 1)
+
+ifeq ($(IS_WSL),1)
+  INSTALL_DIR ?= /mnt/c/bin/playnite-obs
+else
+  INSTALL_DIR ?= C:/bin/playnite-obs
+endif
 
 ifeq ($(IS_WSL),1)
   # Locate MSBuild on the Windows side via vswhere.
@@ -63,7 +70,7 @@ ifdef REF_ASSEMBLIES
   MSBUILD_COMMON += '/p:FrameworkPathOverride=$(call winpath,$(REF_ASSEMBLIES))'
 endif
 
-.PHONY: all notifier solution app restore clean dist
+.PHONY: all notifier solution app restore clean dist install
 
 all: notifier
 
@@ -90,3 +97,9 @@ dist: notifier
 	cp "$(NOTIFIER_EXE)" "$(DIST_DIR)/OBSNotifier.Lite.exe"
 	cp "$(LUA_SCRIPT)" "$(DIST_DIR)/obs_notifier.lua"
 	@echo "Copied OBSNotifier.Lite.exe and obs_notifier.lua to $(DIST_DIR)/"
+
+install: notifier
+	mkdir -p "$(INSTALL_DIR)"
+	cp "$(NOTIFIER_EXE)" "$(INSTALL_DIR)/OBSNotifier.Lite.exe"
+	cp "$(LUA_SCRIPT)" "$(INSTALL_DIR)/obs_notifier.lua"
+	@echo "Installed OBSNotifier.Lite.exe and obs_notifier.lua to $(INSTALL_DIR)/"
