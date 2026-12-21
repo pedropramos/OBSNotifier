@@ -5,6 +5,8 @@ VisualStudioVersion = 17.0.32002.185
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OBSNotifier", "OBSNotifier\OBSNotifier.csproj", "{9F623CC2-FA0D-49B8-83FC-2CE77EB58739}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OBSNotifier.Lite", "OBSNotifier.Lite\Notifier\OBSNotifier.Lite.csproj", "{7B2C0B0E-4E44-4F4B-9C1A-2F0C6E8B7A11}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -15,6 +17,10 @@ Global
 		{9F623CC2-FA0D-49B8-83FC-2CE77EB58739}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{9F623CC2-FA0D-49B8-83FC-2CE77EB58739}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{9F623CC2-FA0D-49B8-83FC-2CE77EB58739}.Release|Any CPU.Build.0 = Release|Any CPU
+		{7B2C0B0E-4E44-4F4B-9C1A-2F0C6E8B7A11}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{7B2C0B0E-4E44-4F4B-9C1A-2F0C6E8B7A11}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{7B2C0B0E-4E44-4F4B-9C1A-2F0C6E8B7A11}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{7B2C0B0E-4E44-4F4B-9C1A-2F0C6E8B7A11}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

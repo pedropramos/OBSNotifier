@@ -2,9 +2,9 @@ name: .NET Desktop
 
 on:
   push:
-    paths: [.github/**, "!.github/**/util_*", OBSNotifier/**, OBSNotifier.sln]
+    paths: [.github/**, "!.github/**/util_*", OBSNotifier/**, OBSNotifier.Lite/**, OBSNotifier.sln]
   pull_request:
-    paths: [.github/**, "!.github/**/util_*", OBSNotifier/**, OBSNotifier.sln]
+    paths: [.github/**, "!.github/**/util_*", OBSNotifier/**, OBSNotifier.Lite/**, OBSNotifier.sln]
   workflow_dispatch:
 
 # Stop the same workflow actions
