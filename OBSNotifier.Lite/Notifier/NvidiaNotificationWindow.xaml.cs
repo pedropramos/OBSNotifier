@@ -66,7 +66,6 @@ namespace OBSNotifier.Lite
             UtilsWinApi.SetWindowIgnoreFocus(hwnd, true);
             UtilsWinApi.SetWindowTopmost(hwnd, true);
             UtilsWinApi.SetWindowIgnoreMouse(hwnd, false);
-            UtilsWinApi.HideWindowFromCapture(hwnd, true);
         }
 
         protected override void OnClosed(EventArgs e)

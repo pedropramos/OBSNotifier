@@ -39,7 +39,9 @@ On WSL the Makefile auto-detects MSBuild on the Windows side via `vswhere` and c
 
 ## Behavior
 
-- Notifications use the Nvidia-style look: green accent bar, black panel, a thumbnail of the saved screenshot/video, and a single line of text ("Screenshot saved" / "Replay saved"). Shown top-right of the primary screen for 3 seconds, hidden from display capture. Videos use ffmpeg (from `PATH`, or set `OBS_NOTIFIER_FFMPEG` to the full path) to extract the last frame (falling back to an early frame) and crop it; falls back to the Windows shell thumbnail provider, then the OBS icon.
+- Notifications use the Nvidia-style look: green accent bar, black panel, a thumbnail of the saved screenshot/video, and a single line of text ("Screenshot saved" / "Replay saved"). Shown top-right of the primary display for 3 seconds.
+- Notifications are visible in screen capture (including Moonlight/streaming).
+- Videos use ffmpeg (from `PATH`, or set `OBS_NOTIFIER_FFMPEG` to the full path) to extract the last frame (falling back to an early frame), preserving aspect ratio; falls back to the Windows shell thumbnail provider, then the OBS icon.
 - If another notification arrives while one is visible, the new one is forwarded to the already running notification process and restarts the animation in place. The process exits on its own once the animation finishes, so there is no daemon.
 
 ## Manual test
