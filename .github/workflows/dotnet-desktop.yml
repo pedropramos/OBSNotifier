@@ -2,12 +2,11 @@ name: .NET Desktop
 
 on:
   push:
-    paths: [.github/**, "!.github/**/util_*", OBSNotifier/**, OBSNotifier.Lite/**, OBSNotifier.sln]
+    paths: [.github/**, OBSNotifier.Lite/**, Makefile, OBSNotifier.sln]
   pull_request:
-    paths: [.github/**, "!.github/**/util_*", OBSNotifier/**, OBSNotifier.Lite/**, OBSNotifier.sln]
+    paths: [.github/**, OBSNotifier.Lite/**, Makefile, OBSNotifier.sln]
   workflow_dispatch:
 
-# Stop the same workflow actions
 concurrency:
   group: ${{github.workflow}}-${{github.event.pull_request.number || github.ref}}
   cancel-in-progress: true
@@ -20,59 +19,22 @@ jobs:
 
     runs-on: windows-latest
 
-    env:
-      Project_Name: OBSNotifier
-      Solution_Name: OBSNotifier.sln
-
     steps:
       - name: Checkout
-        uses: actions/checkout@v3
-        with:
-          fetch-depth: 0
+        uses: actions/checkout@v4
 
       - name: Setup MSBuild.exe
         uses: microsoft/setup-msbuild@v2
 
-      - name: Setup Nuget
-        uses: Nuget/setup-nuget@v2
-
-      - name: Restore nuget packages
-        run: nuget restore ${{ env.Solution_Name }}
-
-      - name: Build solution
+      - name: Build notifier
         shell: powershell
-        run: msbuild ${{ env.Solution_Name }} /p:Configuration=${{ matrix.configuration }} /p:Platform="Any CPU"
+        run: msbuild "OBSNotifier.Lite/Notifier/OBSNotifier.Lite.csproj" /p:Configuration=${{ matrix.configuration }} /m /nologo
 
-      - name: Prepare artifacts
+      - name: Upload build artifact
         if: matrix.configuration == 'Release'
-        shell: powershell
-        run: |
-          $bin = "${{env.Project_Name}}/bin/${{matrix.configuration}}"
-          rm $bin/* -i *.xml,*.pdb -Force
-          rm $bin/runtimes/linux-* -r -Force
-          rm $bin/runtimes/osx-* -r -Force
-
-      - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ${{env.Project_Name}}_${{matrix.configuration}}
-          path: ${{env.Project_Name}}/bin/${{matrix.configuration}}/
-
-  push_translation:
-    name: Update localization sources
-    runs-on: ubuntu-24.04
-    if: github.ref == 'refs/heads/master'
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      
-      - name: Crowdin Action
-        uses: crowdin/github-action@v2
-        with:
-          upload_sources: true
-        env:
-          CROWDIN_PROJECT_ID: ${{secrets.CROWDIN_PROJECT_ID}}
-          CROWDIN_PERSONAL_TOKEN: ${{secrets.CROWDIN_PERSONAL_TOKEN}}
+          name: OBSNotifier.Lite
+          path: |
+            OBSNotifier.Lite/Notifier/bin/Release/OBSNotifier.Lite.exe
+            OBSNotifier.Lite/obs_notifier.lua

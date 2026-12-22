@@ -1,70 +1,118 @@
-# OBS Notifier
+# OBS Notifier Lite
 
-<img src="Images/obs_notifier.png"/>
+A minimal fork of [OBS Notifier](https://github.com/DmitriySalnikov/OBSNotifier) that shows a desktop notification when OBS saves a **replay buffer clip** or takes a **screenshot**.
 
-[![Crowdin](https://badges.crowdin.net/obs-notifier/localized.svg)](https://crowdin.com/project/obs-notifier)
+Unlike the original application, there is **no persistent background app and no `obs-websocket` connection**. A lightweight OBS Lua script listens for the two OBS frontend events and launches a small standalone Windows executable to display the notification. The executable exits by itself once the notification finishes animating.
 
-This is a simple program for displaying notifications from OBS on your desktop.
+The original OBS Notifier implementation, settings UI, modules, localization and images have been removed from this fork. Only the standalone Nvidia-style notifier and its OBS script remain.
 
-* Currently only Windows is supported.
-* Does not display notifications in the form of overlays (such applications are usually banned in game anti-cheats).
-* This program will be useful if you have multiple monitors, or if your game/application is not running in full-screen mode.
+## How it works
 
-## Features
+```
+OBS frontend event
+  ├─ Replay Buffer Saved  → title "Replay saved"
+  └─ Screenshot Taken     → title "Screenshot saved"
+          │
+          ▼
+  obs_notifier.lua (runs inside OBS, no background process)
+          │  reads saved path, waits 200 ms, launches exe via CreateProcessW
+          ▼
+  OBSNotifier.Lite.exe
+          │  shows the Nvidia-style banner, then exits (~200 ms after animation)
+          ▼
+  Screen (also visible in Moonlight/streaming and screen captures)
+```
 
-* Supports `obs-websocket` 5.x (embedded in OBS 28+)
-* Separate settings for each plugin
-* Portable mode (Just create a `portable_mode` file in the program folder. Optionally, you can specify the absolute path to the folder inside this file.)
-* Adjusting the position and offsets of notifications
-* Not visible for recording when the `HideFromDisplayCapture` setting is enabled (requires `Windows 10 version 2004 (19041)` or newer, and `dwm` must be enabled)
-* Configurable notification display time
-* Highly customizable default plugin
-* Nvidia-like plugin out of the box
-* Animated image support: GIF, WebP, APNG (`webp` requires https://apps.microsoft.com/detail/9PG2DK419DRG (installed by default in Win 11))
-* Ability to choose which types of notifications to display
-* Ability to quickly open saved files
-* Multi-language support (English, Chinese (Simplified, China), Russian, Czech, Danish, Finnish, German, Italian and 21 other languages)
+### Behavior
 
-## [Download](https://github.com/DmitriySalnikov/OBSNotifier/releases/latest)
+- **Look:** black panel with a green accent bar on the left, a thumbnail on the left, and a single line of text (`Replay saved` / `Screenshot saved`). Sized 380×120 at the top-right of the primary display, shown for about 3 seconds.
+- **Thumbnails:** screenshots and images are loaded directly. Videos (replay clips) use `ffmpeg` to extract the last frame (`-sseof -0.1`), falling back to an early frame (`-ss 0.5`), then to the Windows shell thumbnail provider, then to the bundled OBS icon. Aspect ratio is preserved (letterboxed inside the 112×88 thumbnail area).
+- **Single instance, no daemon:** the first `OBSNotifier.Lite.exe` process shows the banner and listens on a per-session named pipe. A new trigger that arrives while a notification is visible spawns a second process that forwards its payload over the pipe and exits; the existing window restarts its animation with the new notification. When the animation finishes the window closes and the process exits. There is no process left running while idle.
+- **Moonlight/streaming:** notifications are always drawn on the primary display and are **not** excluded from screen capture (`WDA_EXCLUDEFROMCAPTURE` is not used), so they appear in Moonlight streams as well as on the local desktop.
 
-## Important
+### OBS script details
 
-To install OBS Notifier for OBS 27.x and get working notifications about saving replays, [read this article](https://dmitriysalnikov.itch.io/obs-notifier/devlog/335353/how-to-install-obs-notifier).
+- Events used: `OBS_FRONTEND_EVENT_REPLAY_BUFFER_SAVED` and `OBS_FRONTEND_EVENT_SCREENSHOT_TAKEN` (OBS Studio 29+ for the path getters).
+- Saved paths come from `obs_frontend_get_last_replay()` / `obs_frontend_get_last_screenshot()` after a short 200 ms timer.
+- The only script property is the path to `OBSNotifier.Lite.exe`; if left empty, the script looks for `OBSNotifier.Lite.exe` next to the script file.
+- No `obs-websocket`, password, polling or network connection.
 
-## Troubleshooting
+## Requirements
 
-If you have found a bug or want to suggest a new feature, then please create a new Issue. If necessary, attach logs, you can find them in `%APPDATA%/OBSNotifier/logs` (`log.txt` and `plugin_manager_log.txt`) or use the `Open logs folder` button in the tray.
+- Windows 10/11 with .NET Framework 4.7.2 (built into Windows)
+- OBS Studio 29 or newer
+- Optional: `ffmpeg.exe` on Windows `PATH` for video thumbnails (or set `OBS_NOTIFIER_FFMPEG` to the full path)
 
-## Screenshots
+## Build
 
-![Nvidia-like notifications](Images/readme/nvidia-like_notif1.png)
+The only project is `OBSNotifier.Lite/Notifier/OBSNotifier.Lite.csproj` (WPF, .NET Framework 4.7.2, no NuGet packages). Output:
 
-![Nvidia-like notifications](Images/readme/nvidia-like_notif2.gif)
+```
+OBSNotifier.Lite/Notifier/bin/Release/OBSNotifier.Lite.exe
+```
 
-![Nvidia-like qucik actions](Images/readme/quick_actions.gif)
+Requires MSBuild (Visual Studio 2022 or Build Tools) and the .NET Framework 4.7.2 targeting pack.
 
-![Default notifications](Images/readme/default_notif1.gif)
+### From WSL or Windows with GNU make
 
-![Default notifications](Images/readme/default_notif2.png)
+The `Makefile` works from inside WSL: it finds Windows MSBuild via `vswhere`, converts paths with `wslpath`, and invokes MSBuild through Windows interop.
 
-![Settings Window](Images/readme/OBSNotifier_setting.png)
+```sh
+make                  # build OBSNotifier.Lite.exe (Release)
+make CONFIG=Debug notifier
+make clean
+make dist             # stage exe + lua script into dist/OBSNotifier.Lite/
+make install          # copy exe + lua script to C:\bin\playnite-obs
+```
 
-![Nvidia-like animation](Images/readme/obs_notifier_anim_icon.gif)
+Override destinations/flags as needed:
 
-## Support
+```sh
+make CONFIG=Debug notifier
+make install INSTALL_DIR=/mnt/c/some/other/folder
+```
 
-Your support adds motivation to develop my projects.
+If the .NET Framework 4.7.2 targeting pack is missing, either install it via the Visual Studio Installer (or the Developer Pack) or point `REF_ASSEMBLIES` at an extracted `Microsoft.NETFramework.ReferenceAssemblies.net472` package:
 
-<a href="https://boosty.to/dmitriysalnikov/donate"><img src="Images/readme/boosty.png" alt="Boosty" width=150px/></a>
+```sh
+make notifier REF_ASSEMBLIES=/tmp/net472/build/.NETFramework/v4.7.2
+```
 
-<img src="Images/readme/USDT-TRC20.png" alt="USDT-TRC20" width=150px/>
+### From Visual Studio
 
-<b>USDT-TRC20 TEw934PrsffHsAn5M63SoHYRuZo984EF6v</b>
+Open `OBSNotifier.sln`, choose `Release`, and build.
 
-## Localization
+## Install
 
-This application supports several languages into which it is translated by the community (`currently localization is completely based on machine translation`). If you want to help with the translation, you can visit the application page on [Crowdin](https://crowdin.com/project/obs-notifier).
+1. Build the exe (or run `make install` / `make dist`).
+2. In OBS: **Tools → Scripts → +**, select `obs_notifier.lua`.
+3. In the script properties, set **Notifier executable** to `OBSNotifier.Lite.exe`. If the exe is next to the script with the default name, leaving it empty also works.
+
+## Manual test
+
+```bat
+OBSNotifier.Lite.exe --type ReplaySaved --title "Replay saved" --path "C:\Videos\Replay.mkv"
+OBSNotifier.Lite.exe --type ScreenshotSaved --title "Screenshot saved" --path "C:\Pictures\Screenshot.png"
+```
+
+## Repository layout
+
+```
+Makefile                              build/install helpers (WSL-aware)
+OBSNotifier.sln                       Visual Studio solution (Lite project only)
+OBSNotifier.Lite/
+  obs_notifier.lua                    OBS trigger script
+  Notifier/
+    Program.cs                        CLI parsing, single-instance mutex + named pipe
+    NotificationPayload.cs            notification types, args and pipe serialization
+    NvidiaNotificationWindow.xaml(.cs) Nvidia-style banner and animation
+    NvidiaCustomAnimationConfig.cs    default colors/timings
+    ThumbnailLoader.cs                image loader + ffmpeg + Windows shell fallback
+    UtilsWinApi.cs                    topmost / no-activate helpers
+    DeferredAction.cs                 delay helper for closing the window
+    obs.png                           bundled fallback icon
+```
 
 ## License
 
-MIT license
+MIT — see `LICENSE`. Forked from [DmitriySalnikov/OBSNotifier](https://github.com/DmitriySalnikov/OBSNotifier).

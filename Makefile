@@ -1,13 +1,11 @@
-# Build helpers for OBS Notifier.
+# Build helpers for OBS Notifier Lite.
 #
 # Works from WSL (uses Windows MSBuild via interop, paths converted with
 # wslpath) and from Windows shells with MSBuild on PATH (Developer Command
 # Prompt / PowerShell / Git Bash).
 #
 # Usage:
-#   make                 # build only the standalone OBSNotifier.Lite.exe (Release)
-#   make app             # restore NuGet packages and build the full solution
-#   make notifier        # build only OBSNotifier.Lite.exe
+#   make                 # build OBSNotifier.Lite.exe (Release)
 #   make CONFIG=Debug notifier
 #   make clean
 #   make dist            # copy exe + lua script into dist/OBSNotifier.Lite/
@@ -16,10 +14,8 @@
 # Requirements on Windows: MSBuild (VS 2022 or Build Tools) and the
 # .NET Framework 4.7.2 targeting pack.
 
-CONFIG   ?= Release
-PLATFORM ?= Any CPU
+CONFIG ?= Release
 
-SOLUTION      := OBSNotifier.sln
 NOTIFIER_PROJ := OBSNotifier.Lite/Notifier/OBSNotifier.Lite.csproj
 LUA_SCRIPT    := OBSNotifier.Lite/obs_notifier.lua
 NOTIFIER_EXE  := OBSNotifier.Lite/Notifier/bin/$(CONFIG)/OBSNotifier.Lite.exe
@@ -44,21 +40,11 @@ ifeq ($(IS_WSL),1)
       MSBUILD := msbuild.exe
     endif
   endif
-  ifeq ($(origin NUGET), undefined)
-    NUGET := $(shell command -v nuget 2>/dev/null || command -v nuget.exe 2>/dev/null || echo nuget)
-  endif
   # Convert WSL paths to Windows paths for MSBuild.
   winpath = $(shell wslpath -w "$(abspath $(1))")
 else
   MSBUILD ?= msbuild
-  NUGET   ?= nuget
   winpath = $(1)
-endif
-
-ifneq ($(strip $(MSBUILD)),)
-  MSBUILD_BIN := "$(MSBUILD)"
-else
-  MSBUILD_BIN := msbuild
 endif
 
 MSBUILD_COMMON := /p:Configuration=$(CONFIG) /m /nologo
@@ -70,27 +56,15 @@ ifdef REF_ASSEMBLIES
   MSBUILD_COMMON += '/p:FrameworkPathOverride=$(call winpath,$(REF_ASSEMBLIES))'
 endif
 
-.PHONY: all notifier solution app restore clean dist install
+.PHONY: all notifier clean dist install
 
 all: notifier
 
-# Note: the project files use the "AnyCPU" platform (no space); the solution
-# maps its "Any CPU" configuration to it.
 notifier:
 	"$(MSBUILD)" '$(call winpath,$(NOTIFIER_PROJ))' $(MSBUILD_COMMON)
 
-restore:
-	"$(NUGET)" restore '$(call winpath,$(SOLUTION))'
-
-solution: restore
-	"$(MSBUILD)" '$(call winpath,$(SOLUTION))' $(MSBUILD_COMMON) /p:Platform="$(PLATFORM)"
-
-# Full original application + notifier (solution includes both projects).
-app: solution
-
 clean:
 	"$(MSBUILD)" '$(call winpath,$(NOTIFIER_PROJ))' /t:Clean $(MSBUILD_COMMON)
-	"$(MSBUILD)" '$(call winpath,$(SOLUTION))' /t:Clean $(MSBUILD_COMMON) /p:Platform="$(PLATFORM)"
 
 dist: notifier
 	mkdir -p "$(DIST_DIR)"
