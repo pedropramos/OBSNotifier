@@ -65,6 +65,7 @@
   </ItemGroup>
   <ItemGroup>
     <Resource Include="obs.png" />
+    <Resource Include="nvidia.png" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

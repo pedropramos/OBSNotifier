@@ -48,7 +48,7 @@ namespace OBSNotifier.Lite
             return LoadShellThumbnail(path, size);
         }
 
-        public static BitmapSource[] LoadVideoPreview(string path, int size, int fps, int seconds, CancellationToken token)
+        public static BitmapSource[] LoadVideoPreview(string path, int size, int fps, int seconds, int speed, CancellationToken token)
         {
             if (token.IsCancellationRequested || string.IsNullOrWhiteSpace(path) || !File.Exists(path))
                 return null;
@@ -60,13 +60,16 @@ namespace OBSNotifier.Lite
             try
             {
                 string filter = string.Format(
-                    "fps={0},scale={1}:{1}:force_original_aspect_ratio=decrease,scale=trunc(iw/2)*2:trunc(ih/2)*2",
+                    "setpts=PTS/{0},fps={1},scale={2}:{2}:force_original_aspect_ratio=decrease,scale=trunc(iw/2)*2:trunc(ih/2)*2",
+                    speed,
                     fps,
                     size);
+                int outputSeconds = Math.Max(1, seconds / speed);
                 string args = string.Format(
-                    "-loglevel error -nostdin -sseof -{0} -i \"{1}\" -an -sn -dn -t {0} -vf \"{2}\" -f image2pipe -vcodec mjpeg -q:v 8 -",
+                    "-loglevel error -nostdin -sseof -{0} -i \"{1}\" -an -sn -dn -t {2} -vf \"{3}\" -f image2pipe -vcodec mjpeg -q:v 8 -",
                     seconds,
                     path,
+                    outputSeconds,
                     filter);
 
                 var startInfo = new ProcessStartInfo
@@ -101,7 +104,7 @@ namespace OBSNotifier.Lite
                         var stdoutTask = process.StandardOutput.BaseStream.CopyToAsync(output);
                         var stderrTask = process.StandardError.ReadToEndAsync();
 
-                        if (!process.WaitForExit(5000))
+                        if (!process.WaitForExit(20000))
                         {
                             try { process.Kill(); } catch { }
                             return null;

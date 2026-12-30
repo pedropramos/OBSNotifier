@@ -17,7 +17,8 @@ namespace OBSNotifier.Lite
         const uint default_duration = 3000;
         const uint video_duration = 5500;
         const int preview_fps = 10;
-        const int preview_seconds = 5;
+        const int preview_seconds = 20;
+        const int preview_speed = 4;
 
         NvidiaCustomAnimationConfig currentParams;
 
@@ -25,10 +26,12 @@ namespace OBSNotifier.Lite
         BeginStoryboard anim_nv;
 
         bool animationCompleted = false;
+        bool storyboardPaused = false;
 
         CancellationTokenSource previewCts = null;
         BitmapSource[] previewFrames = null;
         DispatcherTimer previewTimer = null;
+        DispatcherTimer holdTimer = null;
         int previewFrameIndex = 0;
 
         public NvidiaNotificationWindow()
@@ -109,6 +112,7 @@ namespace OBSNotifier.Lite
                 previewCts = null;
             }
             StopPreviewTimer();
+            StopHoldTimer();
             previewFrames = null;
         }
 
@@ -122,6 +126,42 @@ namespace OBSNotifier.Lite
             }
         }
 
+        void StopHoldTimer()
+        {
+            if (holdTimer != null)
+            {
+                holdTimer.Stop();
+                holdTimer.Tick -= HoldTimer_Tick;
+                holdTimer = null;
+            }
+        }
+
+        void StartHoldTimer()
+        {
+            StopHoldTimer();
+            storyboardPaused = false;
+            holdTimer = new DispatcherTimer(DispatcherPriority.Render);
+            holdTimer.Interval = TimeSpan.FromMilliseconds(currentParams.SlideOffset + currentParams.SlideDuration);
+            holdTimer.Tick += HoldTimer_Tick;
+            holdTimer.Start();
+        }
+
+        void HoldTimer_Tick(object sender, EventArgs e)
+        {
+            StopHoldTimer();
+            if (animationCompleted)
+                return;
+
+            try
+            {
+                anim_nv.Storyboard.Pause(this);
+                storyboardPaused = true;
+            }
+            catch
+            {
+            }
+        }
+
         void StartPreview(string path)
         {
             var cts = new CancellationTokenSource();
@@ -130,7 +170,7 @@ namespace OBSNotifier.Lite
 
             Task.Run(() =>
             {
-                var frames = ThumbnailLoader.LoadVideoPreview(path, 256, preview_fps, preview_seconds, token);
+                var frames = ThumbnailLoader.LoadVideoPreview(path, 256, preview_fps, preview_seconds, preview_speed, token);
                 if (token.IsCancellationRequested)
                     return;
 
@@ -149,12 +189,13 @@ namespace OBSNotifier.Lite
                                 previewFrameIndex = 0;
                                 i_icon.Source = previewFrames[0];
                                 UpdateThumbnailFrame(previewFrames[0]);
-                                ShowNotificationNow(video_duration);
                                 StartPreviewPlayback();
                             }
                             else
                             {
-                                ShowNotificationNow(default_duration);
+                                StopHoldTimer();
+                                if (storyboardPaused)
+                                    FinishPreview();
                             }
                         }));
                     }
@@ -206,6 +247,7 @@ namespace OBSNotifier.Lite
 
         void FinishPreview()
         {
+            StopHoldTimer();
             if (animationCompleted)
                 return;
 
@@ -214,6 +256,7 @@ namespace OBSNotifier.Lite
                 var slideOutStart = TimeSpan.FromMilliseconds(currentParams.SlideDuration + currentParams.Duration);
                 anim_nv.Storyboard.Seek(this, slideOutStart, TimeSeekOrigin.BeginTime);
                 anim_nv.Storyboard.Resume(this);
+                storyboardPaused = false;
             }
             catch
             {
@@ -289,6 +332,24 @@ namespace OBSNotifier.Lite
             Show();
         }
 
+        static BitmapSource LoadPackImage(string uri)
+        {
+            try
+            {
+                var bitmap = new BitmapImage();
+                bitmap.BeginInit();
+                bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                bitmap.UriSource = new Uri(uri);
+                bitmap.EndInit();
+                bitmap.Freeze();
+                return bitmap;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
         public void ShowNotification(NotificationPayload payload)
         {
             if (Dispatcher.HasShutdownStarted)
@@ -298,31 +359,37 @@ namespace OBSNotifier.Lite
             StopAnimNV();
             close_delay.Cancel();
             animationCompleted = false;
+            storyboardPaused = false;
             if (IsVisible)
                 Hide();
 
             bool isImage = ThumbnailLoader.IsImagePath(payload.FilePath);
             l_title.Text = payload.Title;
 
-            var thumbnail = ThumbnailLoader.LoadThumbnail(payload.FilePath, 256);
-            if (thumbnail != null)
-                i_icon.Source = thumbnail;
-            else
-                i_icon.Source = new BitmapImage(new Uri("pack://application:,,,/obs.png"));
-            UpdateThumbnailFrame(i_icon.Source as BitmapSource);
-
             if (isImage)
             {
+                var thumbnail = ThumbnailLoader.LoadThumbnail(payload.FilePath, 256);
+                if (thumbnail != null)
+                    i_icon.Source = thumbnail;
+                else
+                    i_icon.Source = LoadPackImage("pack://application:,,,/OBSNotifier.Lite;component/obs.png");
+                UpdateThumbnailFrame(i_icon.Source as BitmapSource);
                 ShowNotificationNow(default_duration);
                 return;
             }
 
+            i_icon.Source = LoadPackImage("pack://application:,,,/OBSNotifier.Lite;component/nvidia.png");
+            UpdateThumbnailFrame(i_icon.Source as BitmapSource);
+            ShowNotificationNow(video_duration);
+            StartHoldTimer();
             StartPreview(payload.FilePath);
         }
 
         private void AnimationNV_Finished(object sender, EventArgs e)
         {
             animationCompleted = true;
+            storyboardPaused = false;
+            StopHoldTimer();
             StopPreviewTimer();
             close_delay.CallDeferred();
         }
@@ -335,6 +402,7 @@ namespace OBSNotifier.Lite
 
             try { anim_nv.Storyboard.Resume(this); } catch { }
             anim_nv.Storyboard.Seek(this, TimeSpan.Zero, TimeSeekOrigin.Duration);
+            storyboardPaused = false;
         }
     }
 }
