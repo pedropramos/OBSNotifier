@@ -13,6 +13,8 @@ namespace OBSNotifier.Lite
         static readonly string[] ImageExtensions = new string[]
         {
             ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff",
+            // OBS saves HDR screenshots as JPEG XR.
+            ".jxr", ".wdp", ".hdp",
         };
 
         public static BitmapSource LoadThumbnail(string path, int size)
@@ -39,11 +41,17 @@ namespace OBSNotifier.Lite
 
         static BitmapSource LoadFfmpegFrame(string path, int size)
         {
-            // Seek near the end first (most relevant for replay buffer clips),
-            // then fall back to an early frame if the last frame cannot be read.
-            var lastFrame = RunFfmpeg(path, size, "-sseof -0.1");
-            if (lastFrame != null)
-                return lastFrame;
+            // Aim for a keyframe a few seconds before the end of the clip.
+            // Decoding only keyframes keeps extraction fast; snap to the
+            // previous keyframe at or before the target, fall back to the
+            // next keyframe, then to an early frame.
+            var frame = RunFfmpeg(path, size, "-sseof -5 -noaccurate_seek -skip_frame nokey");
+            if (frame != null)
+                return frame;
+
+            frame = RunFfmpeg(path, size, "-sseof -5 -skip_frame nokey");
+            if (frame != null)
+                return frame;
 
             return RunFfmpeg(path, size, "-ss 0.5");
         }
@@ -57,10 +65,10 @@ namespace OBSNotifier.Lite
             try
             {
                 string filter = string.Format(
-                    "scale={0}:{0}:force_original_aspect_ratio=decrease",
+                    "scale={0}:{0}:force_original_aspect_ratio=decrease,scale=trunc(iw/2)*2:trunc(ih/2)*2",
                     size);
                 string args = string.Format(
-                    "-loglevel error -nostdin {0} -i \"{1}\" -frames:v 1 -vf \"{2}\" -f image2pipe -vcodec png -",
+                    "-loglevel error -nostdin {0} -i \"{1}\" -an -sn -dn -frames:v 1 -vf \"{2}\" -f image2pipe -vcodec mjpeg -q:v 8 -",
                     seekArgs,
                     path,
                     filter);
@@ -137,14 +145,17 @@ namespace OBSNotifier.Lite
         {
             try
             {
-                var bitmap = new BitmapImage();
-                bitmap.BeginInit();
-                bitmap.CacheOption = BitmapCacheOption.OnLoad;
-                bitmap.DecodePixelWidth = size;
-                bitmap.UriSource = new Uri(path);
-                bitmap.EndInit();
-                bitmap.Freeze();
-                return bitmap;
+                using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    var bitmap = new BitmapImage();
+                    bitmap.BeginInit();
+                    bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                    bitmap.DecodePixelWidth = size;
+                    bitmap.StreamSource = stream;
+                    bitmap.EndInit();
+                    bitmap.Freeze();
+                    return bitmap;
+                }
             }
             catch
             {
