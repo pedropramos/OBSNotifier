@@ -85,10 +85,10 @@ namespace OBSNotifier.Lite
         {
             var app = new Application
             {
-                ShutdownMode = ShutdownMode.OnMainWindowClose,
+                ShutdownMode = ShutdownMode.OnExplicitShutdown,
             };
             var window = new NvidiaNotificationWindow();
-            app.MainWindow = window;
+            window.Closed += (sender, e) => app.Shutdown();
 
             var serverThread = new Thread(() => PipeLoop(pipeName, window))
             {
@@ -97,8 +97,8 @@ namespace OBSNotifier.Lite
             };
             serverThread.Start();
 
-            window.ShowNotification(initial);
-            app.Run(window);
+            app.Dispatcher.BeginInvoke(new Action(() => window.ShowNotification(initial)));
+            app.Run();
             return 0;
         }
 

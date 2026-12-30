@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media.Imaging;
@@ -17,13 +19,20 @@ namespace OBSNotifier.Lite
             ".jxr", ".wdp", ".hdp",
         };
 
+        public static bool IsImagePath(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                return false;
+            string ext = Path.GetExtension(path).ToLowerInvariant();
+            return Array.IndexOf(ImageExtensions, ext) >= 0;
+        }
+
         public static BitmapSource LoadThumbnail(string path, int size)
         {
             if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
                 return null;
 
-            string ext = Path.GetExtension(path).ToLowerInvariant();
-            if (Array.IndexOf(ImageExtensions, ext) >= 0)
+            if (IsImagePath(path))
             {
                 var image = LoadImage(path, size);
                 if (image != null)
@@ -37,6 +46,128 @@ namespace OBSNotifier.Lite
             }
 
             return LoadShellThumbnail(path, size);
+        }
+
+        public static BitmapSource[] LoadVideoPreview(string path, int size, int fps, int seconds, CancellationToken token)
+        {
+            if (token.IsCancellationRequested || string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+                return null;
+
+            string ffmpeg = FindFfmpeg();
+            if (ffmpeg == null)
+                return null;
+
+            try
+            {
+                string filter = string.Format(
+                    "fps={0},scale={1}:{1}:force_original_aspect_ratio=decrease,scale=trunc(iw/2)*2:trunc(ih/2)*2",
+                    fps,
+                    size);
+                string args = string.Format(
+                    "-loglevel error -nostdin -sseof -{0} -i \"{1}\" -an -sn -dn -t {0} -vf \"{2}\" -f image2pipe -vcodec mjpeg -q:v 8 -",
+                    seconds,
+                    path,
+                    filter);
+
+                var startInfo = new ProcessStartInfo
+                {
+                    FileName = ffmpeg,
+                    Arguments = args,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                };
+
+                using (var process = new Process { StartInfo = startInfo })
+                {
+                    process.Start();
+                    using (token.Register(() =>
+                    {
+                        try
+                        {
+                            if (!process.HasExited)
+                                process.Kill();
+                        }
+                        catch
+                        {
+                        }
+                    }))
+                    {
+                        if (token.IsCancellationRequested)
+                            return null;
+
+                        var output = new MemoryStream();
+                        var stdoutTask = process.StandardOutput.BaseStream.CopyToAsync(output);
+                        var stderrTask = process.StandardError.ReadToEndAsync();
+
+                        if (!process.WaitForExit(5000))
+                        {
+                            try { process.Kill(); } catch { }
+                            return null;
+                        }
+
+                        try { stdoutTask.Wait(1000); } catch { }
+                        try { stderrTask.Wait(1000); } catch { }
+
+                        if (token.IsCancellationRequested || process.ExitCode != 0 || output.Length == 0)
+                            return null;
+
+                        return DecodeJpegFrames(output.ToArray(), token);
+                    }
+                }
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        static BitmapSource[] DecodeJpegFrames(byte[] data, CancellationToken token)
+        {
+            var frames = new List<BitmapSource>();
+            int pos = 0;
+            while (pos < data.Length - 1 && !token.IsCancellationRequested)
+            {
+                int start = FindMarker(data, pos, 0xD8);
+                if (start < 0)
+                    break;
+
+                int end = FindMarker(data, start + 2, 0xD9);
+                if (end < 0)
+                    break;
+
+                int length = end + 2 - start;
+                try
+                {
+                    using (var stream = new MemoryStream(data, start, length, false))
+                    {
+                        var bitmap = new BitmapImage();
+                        bitmap.BeginInit();
+                        bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                        bitmap.StreamSource = stream;
+                        bitmap.EndInit();
+                        bitmap.Freeze();
+                        frames.Add(bitmap);
+                    }
+                }
+                catch
+                {
+                }
+                pos = end + 2;
+            }
+
+            return frames.Count > 0 ? frames.ToArray() : null;
+        }
+
+        static int FindMarker(byte[] data, int start, byte marker)
+        {
+            for (int i = start; i < data.Length - 1; i++)
+            {
+                if (data[i] == 0xFF && data[i + 1] == marker)
+                    return i;
+            }
+            return -1;
         }
 
         static BitmapSource LoadFfmpegFrame(string path, int size)

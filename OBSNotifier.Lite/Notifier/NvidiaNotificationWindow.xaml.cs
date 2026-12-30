@@ -1,7 +1,10 @@
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 
 namespace OBSNotifier.Lite
 {
@@ -9,14 +12,24 @@ namespace OBSNotifier.Lite
     {
         const double default_window_width = 380;
         const double default_window_height = 120;
+        const double max_thumb_width = 112;
+        const double max_thumb_height = 88;
+        const uint default_duration = 3000;
+        const uint video_duration = 5500;
+        const int preview_fps = 10;
+        const int preview_seconds = 5;
 
         NvidiaCustomAnimationConfig currentParams;
 
         DeferredAction close_delay;
         BeginStoryboard anim_nv;
 
-        bool isReady = false;
-        NotificationPayload pendingPayload = null;
+        bool animationCompleted = false;
+
+        CancellationTokenSource previewCts = null;
+        BitmapSource[] previewFrames = null;
+        DispatcherTimer previewTimer = null;
+        int previewFrameIndex = 0;
 
         public NvidiaNotificationWindow()
         {
@@ -26,20 +39,30 @@ namespace OBSNotifier.Lite
             currentParams = new NvidiaCustomAnimationConfig();
 
             close_delay = new DeferredAction(() => Close(), 200, this);
-            Loaded += NvidiaNotificationWindow_Loaded;
 
             ApplyStaticLayout();
         }
 
-        void NvidiaNotificationWindow_Loaded(object sender, RoutedEventArgs e)
+        void UpdateThumbnailFrame(BitmapSource image)
         {
-            isReady = true;
-            if (pendingPayload != null)
+            double width = max_thumb_width;
+            double height = max_thumb_height;
+            if (image != null && image.PixelWidth > 0 && image.PixelHeight > 0)
             {
-                var payload = pendingPayload;
-                pendingPayload = null;
-                ShowNotification(payload);
+                double aspect = (double)image.PixelWidth / image.PixelHeight;
+                if (aspect > max_thumb_width / max_thumb_height)
+                {
+                    width = max_thumb_width;
+                    height = max_thumb_width / aspect;
+                }
+                else
+                {
+                    height = max_thumb_height;
+                    width = max_thumb_height * aspect;
+                }
             }
+            b_thumb.Width = width;
+            b_thumb.Height = height;
         }
 
         void ApplyStaticLayout()
@@ -70,11 +93,133 @@ namespace OBSNotifier.Lite
 
         protected override void OnClosed(EventArgs e)
         {
+            CancelPreview();
             StopAnimNV();
             close_delay.Dispose();
             close_delay = null;
 
             base.OnClosed(e);
+        }
+
+        void CancelPreview()
+        {
+            if (previewCts != null)
+            {
+                try { previewCts.Cancel(); } catch { }
+                previewCts = null;
+            }
+            StopPreviewTimer();
+            previewFrames = null;
+        }
+
+        void StopPreviewTimer()
+        {
+            if (previewTimer != null)
+            {
+                previewTimer.Stop();
+                previewTimer.Tick -= PreviewTimer_Tick;
+                previewTimer = null;
+            }
+        }
+
+        void StartPreview(string path)
+        {
+            var cts = new CancellationTokenSource();
+            previewCts = cts;
+            var token = cts.Token;
+
+            Task.Run(() =>
+            {
+                var frames = ThumbnailLoader.LoadVideoPreview(path, 256, preview_fps, preview_seconds, token);
+                if (token.IsCancellationRequested)
+                    return;
+
+                try
+                {
+                    if (!token.IsCancellationRequested)
+                    {
+                        Dispatcher.BeginInvoke(new Action(() =>
+                        {
+                            if (cts != previewCts || token.IsCancellationRequested || Dispatcher.HasShutdownStarted)
+                                return;
+
+                            if (frames != null && frames.Length > 0)
+                            {
+                                previewFrames = frames;
+                                previewFrameIndex = 0;
+                                i_icon.Source = previewFrames[0];
+                                UpdateThumbnailFrame(previewFrames[0]);
+                                ShowNotificationNow(video_duration);
+                                StartPreviewPlayback();
+                            }
+                            else
+                            {
+                                ShowNotificationNow(default_duration);
+                            }
+                        }));
+                    }
+                }
+                catch
+                {
+                }
+            });
+        }
+
+        void StartPreviewPlayback()
+        {
+            previewTimer = new DispatcherTimer(DispatcherPriority.Render);
+            previewTimer.Interval = TimeSpan.FromMilliseconds(1000.0 / preview_fps);
+            previewTimer.Tick += PreviewTimer_Tick;
+            previewTimer.Start();
+        }
+
+        void ShowNotificationNow(uint duration)
+        {
+            currentParams.Duration = duration;
+            UpdateAnimationParameters();
+
+            StopAnimNV();
+            PlayAnimNV();
+
+            ShowWithLocationFix();
+        }
+
+        void PreviewTimer_Tick(object sender, EventArgs e)
+        {
+            if (previewFrames == null)
+            {
+                StopPreviewTimer();
+                return;
+            }
+
+            previewFrameIndex++;
+            if (previewFrameIndex >= previewFrames.Length)
+            {
+                StopPreviewTimer();
+                previewFrames = null;
+                FinishPreview();
+                return;
+            }
+
+            i_icon.Source = previewFrames[previewFrameIndex];
+        }
+
+        void FinishPreview()
+        {
+            if (animationCompleted)
+                return;
+
+            try
+            {
+                var slideOutStart = TimeSpan.FromMilliseconds(currentParams.SlideDuration + currentParams.Duration);
+                anim_nv.Storyboard.Seek(this, slideOutStart, TimeSeekOrigin.BeginTime);
+                anim_nv.Storyboard.Resume(this);
+            }
+            catch
+            {
+                close_delay.Cancel();
+                close_delay.CallDeferred();
+            }
         }
 
         void PlayAnimNV()
@@ -146,14 +291,17 @@ namespace OBSNotifier.Lite
 
         public void ShowNotification(NotificationPayload payload)
         {
-            if (!isReady)
-            {
-                pendingPayload = payload;
+            if (Dispatcher.HasShutdownStarted)
                 return;
-            }
 
-            UpdateAnimationParameters();
+            CancelPreview();
+            StopAnimNV();
+            close_delay.Cancel();
+            animationCompleted = false;
+            if (IsVisible)
+                Hide();
 
+            bool isImage = ThumbnailLoader.IsImagePath(payload.FilePath);
             l_title.Text = payload.Title;
 
             var thumbnail = ThumbnailLoader.LoadThumbnail(payload.FilePath, 256);
@@ -161,20 +309,31 @@ namespace OBSNotifier.Lite
                 i_icon.Source = thumbnail;
             else
                 i_icon.Source = new BitmapImage(new Uri("pack://application:,,,/obs.png"));
+            UpdateThumbnailFrame(i_icon.Source as BitmapSource);
 
-            StopAnimNV();
-            PlayAnimNV();
+            if (isImage)
+            {
+                ShowNotificationNow(default_duration);
+                return;
+            }
 
-            ShowWithLocationFix();
+            StartPreview(payload.FilePath);
         }
 
         private void AnimationNV_Finished(object sender, EventArgs e)
         {
+            animationCompleted = true;
+            StopPreviewTimer();
             close_delay.CallDeferred();
         }
 
         private void Window_MouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
         {
+            CancelPreview();
+            if (animationCompleted)
+                return;
+
+            try { anim_nv.Storyboard.Resume(this); } catch { }
             anim_nv.Storyboard.Seek(this, TimeSpan.Zero, TimeSeekOrigin.Duration);
         }
     }
