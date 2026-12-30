@@ -48,7 +48,7 @@ namespace OBSNotifier.Lite
             return LoadShellThumbnail(path, size);
         }
 
-        public static BitmapSource[] LoadVideoPreview(string path, int size, int fps, int seconds, int speed, CancellationToken token)
+        public static BitmapSource[] LoadVideoPreview(string path, int size, int fps, int seconds, CancellationToken token)
         {
             if (token.IsCancellationRequested || string.IsNullOrWhiteSpace(path) || !File.Exists(path))
                 return null;
@@ -57,12 +57,11 @@ namespace OBSNotifier.Lite
             if (ffmpeg == null)
                 return null;
 
-            int outputSeconds = Math.Max(1, seconds / speed);
-            string softwareFilter = BuildPreviewFilter(size, fps, speed, null);
+            string softwareFilter = BuildPreviewFilter(size, fps, null);
             string[] filters = new string[]
             {
-                BuildPreviewFilter(size, fps, speed, "p010le"),
-                BuildPreviewFilter(size, fps, speed, "nv12"),
+                BuildPreviewFilter(size, fps, "p010le"),
+                BuildPreviewFilter(size, fps, "nv12"),
                 softwareFilter,
             };
             string[] inputOptions = new string[]
@@ -79,11 +78,10 @@ namespace OBSNotifier.Lite
                     return null;
 
                 string args = string.Format(
-                    "-loglevel error -nostdin -sseof -{0} {1} -i \"{2}\" -an -sn -dn -t {3} -vf \"{4}\" -f image2pipe -vcodec mjpeg -q:v 8 -",
+                    "-loglevel error -nostdin -sseof -{0} {1} -i \"{2}\" -an -sn -dn -t {0} -vf \"{3}\" -f image2pipe -vcodec mjpeg -q:v 8 -",
                     seconds,
                     inputOptions[i],
                     path,
-                    outputSeconds,
                     filters[i]);
 
                 byte[] data = RunPreviewProcess(ffmpeg, args, timeouts[i], token);
@@ -98,7 +96,7 @@ namespace OBSNotifier.Lite
             return null;
         }
 
-        static string BuildPreviewFilter(int size, int fps, int speed, string hardwareFormat)
+        static string BuildPreviewFilter(int size, int fps, string hardwareFormat)
         {
             string scale = string.Format(
                 "scale={0}:{0}:force_original_aspect_ratio=decrease,scale=trunc(iw/2)*2:trunc(ih/2)*2",
@@ -106,15 +104,13 @@ namespace OBSNotifier.Lite
             if (hardwareFormat != null)
             {
                 return string.Format(
-                    "setpts=PTS/{0},fps={1},hwdownload,format={2},{3}",
-                    speed,
+                    "fps={0},hwdownload,format={1},{2}",
                     fps,
                     hardwareFormat,
                     scale);
             }
             return string.Format(
-                "setpts=PTS/{0},fps={1},{2}",
-                speed,
+                "fps={0},{1}",
                 fps,
                 scale);
         }
