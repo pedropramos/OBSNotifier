@@ -57,21 +57,72 @@ namespace OBSNotifier.Lite
             if (ffmpeg == null)
                 return null;
 
-            try
+            int outputSeconds = Math.Max(1, seconds / speed);
+            string softwareFilter = BuildPreviewFilter(size, fps, speed, null);
+            string[] filters = new string[]
             {
-                string filter = string.Format(
-                    "setpts=PTS/{0},fps={1},scale={2}:{2}:force_original_aspect_ratio=decrease,scale=trunc(iw/2)*2:trunc(ih/2)*2",
-                    speed,
-                    fps,
-                    size);
-                int outputSeconds = Math.Max(1, seconds / speed);
+                BuildPreviewFilter(size, fps, speed, "p010le"),
+                BuildPreviewFilter(size, fps, speed, "nv12"),
+                softwareFilter,
+            };
+            string[] inputOptions = new string[]
+            {
+                "-hwaccel d3d11va -hwaccel_output_format d3d11",
+                "-hwaccel d3d11va -hwaccel_output_format d3d11",
+                "",
+            };
+            int[] timeouts = new int[] { 5000, 5000, 20000 };
+
+            for (int i = 0; i < filters.Length; i++)
+            {
+                if (token.IsCancellationRequested)
+                    return null;
+
                 string args = string.Format(
-                    "-loglevel error -nostdin -sseof -{0} -i \"{1}\" -an -sn -dn -t {2} -vf \"{3}\" -f image2pipe -vcodec mjpeg -q:v 8 -",
+                    "-loglevel error -nostdin -sseof -{0} {1} -i \"{2}\" -an -sn -dn -t {3} -vf \"{4}\" -f image2pipe -vcodec mjpeg -q:v 8 -",
                     seconds,
+                    inputOptions[i],
                     path,
                     outputSeconds,
-                    filter);
+                    filters[i]);
 
+                byte[] data = RunPreviewProcess(ffmpeg, args, timeouts[i], token);
+                if (data != null)
+                {
+                    var frames = DecodeJpegFrames(data, token);
+                    if (frames != null)
+                        return frames;
+                }
+            }
+
+            return null;
+        }
+
+        static string BuildPreviewFilter(int size, int fps, int speed, string hardwareFormat)
+        {
+            string scale = string.Format(
+                "scale={0}:{0}:force_original_aspect_ratio=decrease,scale=trunc(iw/2)*2:trunc(ih/2)*2",
+                size);
+            if (hardwareFormat != null)
+            {
+                return string.Format(
+                    "setpts=PTS/{0},fps={1},hwdownload,format={2},{3}",
+                    speed,
+                    fps,
+                    hardwareFormat,
+                    scale);
+            }
+            return string.Format(
+                "setpts=PTS/{0},fps={1},{2}",
+                speed,
+                fps,
+                scale);
+        }
+
+        static byte[] RunPreviewProcess(string ffmpeg, string args, int timeoutMs, CancellationToken token)
+        {
+            try
+            {
                 var startInfo = new ProcessStartInfo
                 {
                     FileName = ffmpeg,
@@ -104,7 +155,7 @@ namespace OBSNotifier.Lite
                         var stdoutTask = process.StandardOutput.BaseStream.CopyToAsync(output);
                         var stderrTask = process.StandardError.ReadToEndAsync();
 
-                        if (!process.WaitForExit(20000))
+                        if (!process.WaitForExit(timeoutMs))
                         {
                             try { process.Kill(); } catch { }
                             return null;
@@ -116,7 +167,7 @@ namespace OBSNotifier.Lite
                         if (token.IsCancellationRequested || process.ExitCode != 0 || output.Length == 0)
                             return null;
 
-                        return DecodeJpegFrames(output.ToArray(), token);
+                        return output.ToArray();
                     }
                 }
             }
